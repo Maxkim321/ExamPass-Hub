@@ -1,12 +1,15 @@
+
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import gsap from 'gsap'
-import { login } from '../utils/auth'
-import api from '../utils/api'
+import { useAuthStore } from '../stores/auth'
+import BaseInput from '../components/BaseInput.vue'
+import BaseButton from '../components/BaseButton.vue'
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
 
 const isLogin = computed(() => route.path === '/login')
 const mode = ref(isLogin.value ? 'login' : 'register')
@@ -17,7 +20,6 @@ const name = ref('')
 const confirmPassword = ref('')
 const code = ref('')
 const useCodeLogin = ref(false)
-const loading = ref(false)
 const success = ref(false)
 const error = ref('')
 
@@ -51,27 +53,22 @@ function goRegister() {
 }
 
 async function doSubmit() {
-  loading.value = true
   error.value = ''
   
   try {
-    let result
     if (isLogin.value) {
-      result = await api.auth.login({ email: email.value, password: password.value })
+      await authStore.login({ email: email.value, password: password.value })
     } else {
       if (password.value !== confirmPassword.value) {
         throw new Error('两次密码输入不一致')
       }
-      result = await api.auth.register({ name: name.value, email: email.value, password: password.value })
+      await authStore.register({ name: name.value, email: email.value, password: password.value })
     }
     
-    login(result.token, result.user)
     success.value = true
     playSuccessAnimation()
   } catch (err) {
     error.value = err.message || '请求失败，请重试'
-  } finally {
-    loading.value = false
   }
 }
 
@@ -204,80 +201,68 @@ onMounted(() => {
 
           <form ref="formRef" class="auth-form" @submit.prevent="doSubmit">
             <template v-if="isLogin">
-              <div class="input-wrap">
-                <label class="input-label">邮箱</label>
-                <input
-                  v-model="email"
-                  type="email"
-                  class="input"
-                  placeholder="your@email.com"
-                  autocomplete="email"
+              <BaseInput
+                v-model="email"
+                type="email"
+                label="邮箱"
+                placeholder="your@email.com"
+              />
+              <BaseInput
+                v-if="!useCodeLogin"
+                v-model="password"
+                type="password"
+                label="密码"
+                placeholder="请输入密码"
+              />
+              <div v-else class="input-row">
+                <BaseInput
+                  v-model="code"
+                  type="text"
+                  label="验证码"
+                  placeholder="6 位验证码"
                 />
-              </div>
-              <div v-if="!useCodeLogin" class="input-wrap">
-                <label class="input-label">密码</label>
-                <input
-                  v-model="password"
-                  type="password"
-                  class="input"
-                  placeholder="请输入密码"
-                  autocomplete="current-password"
-                />
-              </div>
-              <div v-else class="input-wrap">
-                <label class="input-label">验证码</label>
-                <div class="input-row">
-                  <input v-model="code" type="text" class="input" placeholder="6 位验证码" maxlength="6" />
-                  <button type="button" class="btn-code">获取验证码</button>
-                </div>
+                <button type="button" class="btn-code">获取验证码</button>
               </div>
               <button type="button" class="auth-switch-mode" @click="useCodeLogin = !useCodeLogin">
                 {{ useCodeLogin ? '使用密码登录' : '使用验证码登录' }}
               </button>
             </template>
             <template v-else>
-              <div class="input-wrap">
-                <label class="input-label">昵称</label>
-                <input v-model="name" type="text" class="input" placeholder="如何称呼你" autocomplete="name" />
-              </div>
-              <div class="input-wrap">
-                <label class="input-label">邮箱</label>
-                <input
-                  v-model="email"
-                  type="email"
-                  class="input"
-                  placeholder="your@email.com"
-                  autocomplete="email"
-                />
-              </div>
-              <div class="input-wrap">
-                <label class="input-label">密码</label>
-                <input
-                  v-model="password"
-                  type="password"
-                  class="input"
-                  placeholder="至少 8 位"
-                  autocomplete="new-password"
-                />
-              </div>
-              <div class="input-wrap">
-                <label class="input-label">确认密码</label>
-                <input
-                  v-model="confirmPassword"
-                  type="password"
-                  class="input"
-                  placeholder="再次输入密码"
-                  autocomplete="new-password"
-                />
-              </div>
+              <BaseInput
+                v-model="name"
+                label="昵称"
+                placeholder="如何称呼你"
+              />
+              <BaseInput
+                v-model="email"
+                type="email"
+                label="邮箱"
+                placeholder="your@email.com"
+              />
+              <BaseInput
+                v-model="password"
+                type="password"
+                label="密码"
+                placeholder="至少 8 位"
+              />
+              <BaseInput
+                v-model="confirmPassword"
+                type="password"
+                label="确认密码"
+                placeholder="再次输入密码"
+              />
             </template>
 
             <p v-if="error" class="error-text">{{ error }}</p>
 
-            <button type="submit" class="btn-submit" :disabled="loading">
-              <span v-if="loading" class="btn-submit-spinner" />
-              <span v-else>{{ isLogin ? '登录' : '注册' }}</span>
-            </button>
+            <BaseButton
+              type="submit"
+              variant="primary"
+              full-width
+              :loading="authStore.loading"
+            >
+              {{ isLogin ? '登录' : '注册' }}
+            </BaseButton>
           </form>
 
           <p class="auth-footer">
@@ -358,8 +343,7 @@ onMounted(() => {
 .success-circle {
   position: relative;
   z-index: 1;
-  width: 80px;
-  height: 80px;
+  width: 80px; height: 80px;
   border-radius: 50%;
   background: #0a0a0a;
   color: #fff;
@@ -369,8 +353,7 @@ onMounted(() => {
 }
 
 .success-check {
-  width: 44px;
-  height: 44px;
+  width: 44px; height: 44px;
   color: #fff;
 }
 
@@ -402,27 +385,21 @@ onMounted(() => {
 
 .auth-tabs {
   position: relative;
-  display: flex;
-  gap: 0;
+  display: flex; gap: 0;
   margin-bottom: 1.75rem;
-  background: #f5f5f5;
-  border-radius: 12px;
+  background: #f5f5f5; border-radius: 12px;
   padding: 4px;
 }
 
 .auth-tab {
   flex: 1;
-  position: relative;
-  z-index: 1;
+  position: relative; z-index: 1;
   padding: 0.6rem 1rem;
-  font-size: 0.9375rem;
-  font-weight: 600;
+  font-size: 0.9375rem; font-weight: 600;
   color: #525252;
-  background: none;
-  border: none;
+  background: none; border: none;
   border-radius: 10px;
-  cursor: pointer;
-  transition: color 0.2s;
+  cursor: pointer; transition: color 0.2s;
 }
 
 .auth-tab:hover {
@@ -435,8 +412,7 @@ onMounted(() => {
 
 .auth-tab-pill {
   position: absolute;
-  top: 4px;
-  left: 4px;
+  top: 4px; left: 4px;
   height: calc(100% - 8px);
   background: #ffffff;
   border-radius: 10px;
@@ -446,66 +422,20 @@ onMounted(() => {
 }
 
 .auth-form {
-  display: flex;
-  flex-direction: column;
+  display: flex; flex-direction: column;
   gap: 1.25rem;
 }
 
-.input-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.input-label {
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: #525252;
-}
-
-.input {
-  width: 100%;
-  padding: 0.65rem 1rem;
-  font-size: 0.9375rem;
-  color: #0a0a0a;
-  background: #fafafa;
-  border: 1px solid #e5e5e5;
-  border-radius: 10px;
-  transition: border-color 0.2s, box-shadow 0.2s;
-  box-sizing: border-box;
-}
-
-.input::placeholder {
-  color: #a3a3a3;
-}
-
-.input:hover {
-  border-color: #d4d4d4;
-}
-
-.input:focus {
-  outline: none;
-  border-color: #0a0a0a;
-  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.06);
-}
-
 .input-row {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.input-row .input {
-  flex: 1;
+  display: flex; align-items: flex-end; gap: 0.5rem;
 }
 
 .btn-code {
   flex-shrink: 0;
   padding: 0.65rem 0.875rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
+  font-size: 0.8125rem; font-weight: 500;
   color: #0a0a0a;
-  background: #f5f5f5;
-  border: 1px solid #e5e5e5;
+  background: #f5f5f5; border: 1px solid #e5e5e5;
   border-radius: 10px;
   cursor: pointer;
   white-space: nowrap;
@@ -520,8 +450,7 @@ onMounted(() => {
   padding: 0;
   font-size: 0.8125rem;
   color: #525252;
-  background: none;
-  border: none;
+  background: none; border: none;
   cursor: pointer;
   text-align: left;
   align-self: flex-start;
@@ -529,45 +458,6 @@ onMounted(() => {
 
 .auth-switch-mode:hover {
   color: #0a0a0a;
-}
-
-.btn-submit {
-  margin-top: 0.5rem;
-  padding: 0.75rem 1.5rem;
-  font-size: 1rem;
-  font-weight: 600;
-  color: #fff;
-  background: #0a0a0a;
-  border: none;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: background 0.2s, transform 0.2s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-}
-
-.btn-submit:hover:not(:disabled) {
-  background: #262626;
-  transform: translateY(-1px);
-}
-
-.btn-submit:disabled {
-  opacity: 0.8;
-  cursor: not-allowed;
-}
-
-.btn-submit-spinner {
-  width: 22px;
-  height: 22px;
-  border: 2px solid rgba(255,255,255,0.3);
-  border-top-color: #fff;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
 }
 
 .auth-footer {
@@ -578,8 +468,7 @@ onMounted(() => {
 }
 
 .auth-link {
-  color: #0a0a0a;
-  font-weight: 500;
+  color: #0a0a0a; font-weight: 500;
   text-decoration: none;
 }
 
